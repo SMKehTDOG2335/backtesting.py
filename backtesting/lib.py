@@ -184,7 +184,8 @@ def compute_stats(
     `data` is OHLC data as passed to the `backtesting.backtesting.Backtest`
     the `stats` were obtained in.
     `trades` can be a dataframe subset of `stats._trades` (e.g. only long trades).
-    You can also tune `risk_free_rate`, used in calculation of Sharpe and Sortino ratios.
+    You can also tune the annual `risk_free_rate`, used in the calculation of
+    Sharpe, Sortino, and alpha.
 
         >>> stats = Backtest(GOOG, MyStrategy).run()
         >>> only_long_trades = stats._trades[stats._trades.Size > 0]

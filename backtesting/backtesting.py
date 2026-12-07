@@ -1274,6 +1274,10 @@ class Backtest:
 
         Keyword arguments are interpreted as strategy parameters.
 
+        `Alpha [%]` is the annual compound return corresponding to the Jensen
+        alpha estimated from per-bar log returns. It is undefined without
+        elapsed calendar time or when beta cannot be estimated.
+
             >>> Backtest(GOOG, SmaCross).run()
             Start                     2004-08-19 00:00:00
             End                       2013-03-01 00:00:00
@@ -1289,7 +1293,7 @@ class Backtest:
             Sharpe Ratio                          0.58038
             Sortino Ratio                         1.08479
             Calmar Ratio                          0.44144
-            Alpha [%]                           394.37391
+            Alpha [%]                            20.18454
             Beta                                  0.03803
             Max. Drawdown [%]                   -47.98013
             Avg. Drawdown [%]                    -5.92585

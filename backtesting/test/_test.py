@@ -18,6 +18,7 @@ from pandas.testing import assert_frame_equal
 
 from backtesting import Backtest as _Backtest, Strategy
 from backtesting._stats import compute_drawdown_duration_peaks
+from backtesting._stats import compute_stats as _compute_stats
 from backtesting._util import _Array, _as_str, _Indicator, patch, try_
 from backtesting.lib import (
     FractionalBacktest, MultiBacktest, OHLCV_AGG,
@@ -358,7 +359,7 @@ class TestBacktest(TestCase):
                 'Start': pd.Timestamp('2004-08-19 00:00:00'),
                 'Win Rate [%]': 46.96969696969697,
                 'Worst Trade [%]': -18.39887353835481,
-                'Alpha [%]': 394.37391142027462,
+                'Alpha [%]': 20.03989288614142,
                 'Beta': 0.03803390709192,
         })
 
@@ -389,6 +390,36 @@ class TestBacktest(TestCase):
                     'SL', 'TP', 'PnL', 'ReturnPct', 'EntryTime', 'ExitTime',
                     'Duration', 'Tag', 'Commission',
                     *indicator_columns]))
+
+    def test_alpha_compounding(self):
+        market_log_returns = np.array([.02, -.01, .005, .015, -.007, .004])
+        close = 100 * np.exp(np.r_[0, market_log_returns.cumsum()])
+        cases = [(.5, 0., 0.), (.5, 0., .05), (2., 0., .05),
+                 (1.5, .12, .05), (-.5, -.08, -.02)]
+        for freq in ('D', '6h'):
+            index = pd.date_range('2020-01-01', periods=len(close), freq=freq)
+            data = pd.DataFrame({'Close': close}, index=index)
+            bar_years = (index[1] - index[0]) / pd.Timedelta(days=365.25)
+            for beta, alpha, rate in cases:
+                with self.subTest(freq=freq, beta=beta, alpha=alpha, rate=rate):
+                    rf_log_return = np.log1p(rate) * bar_years
+                    equity_log_returns = (beta * (market_log_returns - rf_log_return)
+                                          + rf_log_return + np.log1p(alpha) * bar_years)
+                    equity = 10_000 * np.exp(np.r_[0, equity_log_returns.cumsum()])
+                    stats = _compute_stats([], equity, data, None, risk_free_rate=rate)
+                    self.assertAlmostEqual(stats['Beta'], beta)
+                    self.assertAlmostEqual(stats['Alpha [%]'], 100 * alpha)
+
+    def test_alpha_undefined(self):
+        dates = pd.date_range('2020-01-01', periods=4, freq='D')
+        close = [100., 103., 101., 105.]
+        equity = np.array([10_000., 10_300., 10_100., 10_500.])
+        for data, curve in (
+            (pd.DataFrame({'Close': close}), equity),
+            (pd.DataFrame({'Close': 100.}, index=dates), equity),
+            (pd.DataFrame({'Close': close}, index=dates), np.array([10_000., 10_300., 0., 0.])),
+        ):
+            self.assertTrue(np.isnan(_compute_stats([], curve, data, None)['Alpha [%]']))
 
     def test_compute_stats_bordercase(self):
 

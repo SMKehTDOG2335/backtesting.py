@@ -153,16 +153,25 @@ def compute_stats(
         s['Sortino Ratio'] = (annualized_return - risk_free_rate) / (np.sqrt(np.mean(day_returns.clip(-np.inf, 0)**2)) * np.sqrt(annual_trading_days))  # noqa: E501
     max_dd = -np.nan_to_num(dd.max())
     s['Calmar Ratio'] = annualized_return / (-max_dd or np.nan)
-    with np.errstate(divide='ignore'):  # Equity can be >= 0
+    with np.errstate(divide='ignore', invalid='ignore'):
         equity_log_returns = np.log(equity[1:] / equity[:-1])
-    market_log_returns = np.log(c[1:] / c[:-1])
-    beta = np.nan
-    if len(equity_log_returns) > 1 and len(market_log_returns) > 1:
-        # len == 0 on dummy call `stats_keys = compute_stats(...)` pre optimization
+        market_log_returns = np.log(c[1:] / c[:-1])
+    alpha = beta = np.nan
+    if (len(equity_log_returns) > 1 and np.isfinite(equity_log_returns).all()
+            and np.isfinite(market_log_returns).all()):
         cov_matrix = np.cov(equity_log_returns, market_log_returns)
-        beta = cov_matrix[0, 1] / cov_matrix[1, 1]
-    # Jensen CAPM Alpha: can be strongly positive when beta is negative and B&H Return is large
-    s['Alpha [%]'] = s['Return [%]'] - risk_free_rate * 100 - beta * (s['Buy & Hold Return [%]'] - risk_free_rate * 100)  # noqa: E501
+        if cov_matrix[1, 1] > 0:
+            beta = cov_matrix[0, 1] / cov_matrix[1, 1]
+    if is_datetime_index and np.isfinite(beta):
+        elapsed_years = s['Duration'] / pd.Timedelta(days=365.25)
+        if elapsed_years > 0:
+            # Summing the per-bar log returns compounds them on the same basis as beta.
+            # Dividing by elapsed years also annualizes intraday bars at their observed rate.
+            annual_risk_free_log_return = np.log1p(risk_free_rate)
+            equity_excess = equity_log_returns.sum() / elapsed_years - annual_risk_free_log_return
+            market_excess = market_log_returns.sum() / elapsed_years - annual_risk_free_log_return
+            alpha = np.expm1(equity_excess - beta * market_excess)
+    s['Alpha [%]'] = alpha * 100
     s['Beta'] = beta
     s['Max. Drawdown [%]'] = max_dd * 100
     s['Avg. Drawdown [%]'] = -dd_peaks.mean() * 100
